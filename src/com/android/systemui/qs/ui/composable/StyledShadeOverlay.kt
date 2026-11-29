@@ -342,8 +342,10 @@ fun ContentScope.StyledOverlayHost(
     // The COS shade puts dark glass behind every panel in both themes, so draw the other styles
     // with the dark palette there, like the COS panel and the Penguin grid; light-theme colours
     // leave their text dark, wallpaper-tinted and hard to read on it.
+    // Without shade blur the backdrop is the solid themed panel, so keep the theme's palette.
     val darkGlass =
         rememberCosFeature(CosFeature.Shade) &&
+            com.android.systemui.penguin.rememberShadeBlur() &&
             containerViewModel.panelStyle != QsPanelStyle.ColorOs
     CompositionLocalProvider(
         LocalGlassBlurAllowed provides allowed,
