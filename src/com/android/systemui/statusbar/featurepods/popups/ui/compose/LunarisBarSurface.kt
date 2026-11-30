@@ -103,6 +103,13 @@ internal fun lunarisBarScaledShape(shape: Shape, width: Float, height: Float): S
         }
     }
 
+/**
+ * How much of the window blur behind expanded surfaces shows. The window blur ignores layer alpha
+ * and the black veil of the ColorOS motion, so a closing card would leave its blur behind; the
+ * motion hands its fade down through this, as the Penguin island does.
+ */
+internal val LocalLunarisBarBlurAlpha = androidx.compose.runtime.compositionLocalOf { 1f }
+
 @Composable
 internal fun LunarisBarSurface(
     modifier: Modifier = Modifier,
@@ -163,7 +170,7 @@ internal fun LunarisBarSurface(
                     overlayColor = surfaceColor.copy(alpha = surfaceColor.alpha * 0.55f).toArgb(),
                     fallbackColor = surfaceColor.toArgb(),
                     modifier = Modifier.matchParentSize(),
-                    blurAlpha = blurAlpha,
+                    blurAlpha = blurAlpha * LocalLunarisBarBlurAlpha.current,
                 )
             }
             CompositionLocalProvider(LocalContentColor provides foreground) { content() }
