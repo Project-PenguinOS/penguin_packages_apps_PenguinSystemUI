@@ -117,6 +117,9 @@ constructor(iconsInteractor: NotificationIconsInteractor) : LockscreenPlayer {
     override val replacesAodIcons: Boolean
         get() = LockscreenMediaExpansion.replacesAodIcons
 
+    override val playerAtTop: Boolean
+        get() = LockscreenMediaExpansion.playerAtTop
+
     override val nowBarCover: Float
         get() = LockscreenMediaExpansion.nowBarCover
 
@@ -292,18 +295,24 @@ constructor(iconsInteractor: NotificationIconsInteractor) : LockscreenPlayer {
         val stackBottomGap = with(LocalDensity.current) { StackBottomGap.toPx() }
         // The card is moved down onto the stack, over the notifications laid out after it, so it is
         // raised above them: otherwise their pull down handler takes every touch on its controls.
+        val atTop = LockscreenMediaExpansion.playerAtTop
         Column(
             Modifier.fillMaxWidth()
                 .zIndex(1f)
+                .padding(top = if (atTop) ClockMediaGap * (1f - expansion) else 0.dp)
                 .onSizeChanged { mediaHeight = it.height.toFloat() }
                 .offset {
-                val alone = (notificationsHeight - stackBottomGap).coerceAtLeast(0f)
-                val onStack =
-                    if (stackTop.isNaN() || slotTop.isNaN()) alone
-                    else (stackTop - slotTop).coerceAtLeast(0f)
-                val drop = alone + (onStack - alone) * notifications
-                IntOffset(0, (drop * (1f - expansion)).roundToInt())
-            }
+                    if (atTop) {
+                        IntOffset.Zero
+                    } else {
+                        val alone = (notificationsHeight - stackBottomGap).coerceAtLeast(0f)
+                        val onStack =
+                            if (stackTop.isNaN() || slotTop.isNaN()) alone
+                            else (stackTop - slotTop).coerceAtLeast(0f)
+                        val drop = alone + (onStack - alone) * notifications
+                        IntOffset(0, (drop * (1f - expansion)).roundToInt())
+                    }
+                }
         ) {
             media()
         }

@@ -96,6 +96,10 @@ object LockscreenMediaExpansion {
     var nowBarArtEnabled by mutableStateOf(true)
         private set
 
+    /** Keep the collapsed player and notifications below the clock instead of above the lock icon. */
+    var playerAtTop by mutableStateOf(false)
+        private set
+
     /** The folded artwork was swiped away; it comes back with the next fold. */
     var artDismissed by mutableStateOf(false)
 
@@ -347,6 +351,13 @@ object LockscreenMediaExpansion {
                         0,
                         UserHandle.USER_CURRENT,
                     ) != 0
+                playerAtTop =
+                    Settings.System.getIntForUser(
+                        contentResolver,
+                        PLAYER_AT_TOP,
+                        0,
+                        UserHandle.USER_CURRENT,
+                    ) != 0
             }
             val observer =
                 object : ContentObserver(Handler(Looper.getMainLooper())) {
@@ -361,6 +372,7 @@ object LockscreenMediaExpansion {
                     NOW_BAR_MINIMIZED,
                     NOW_BAR_ART,
                     NOW_BAR_PILL,
+                    PLAYER_AT_TOP,
                 )
                 .forEach {
                     contentResolver.registerContentObserver(
@@ -378,6 +390,7 @@ object LockscreenMediaExpansion {
     private const val NOW_BAR_MINIMIZED = "ls_now_bar_minimized"
     private const val NOW_BAR_ART = "ls_now_bar_art"
     private const val NOW_BAR_PILL = "ls_now_bar_notifications"
+    private const val PLAYER_AT_TOP = "ls_player_at_top"
 
     /** ColorOS sinks cards into its capsule on a spring with a little bounce (0.45 s response). */
     internal val NowBarSpec = spring<Float>(dampingRatio = 0.9f, stiffness = 380f)
