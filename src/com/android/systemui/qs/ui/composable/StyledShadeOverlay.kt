@@ -168,17 +168,17 @@ private fun ContentScope.StyledOverlayBodyContent(
     buildNumber: @Composable ColumnScope.() -> Unit,
 ) {
     if (qsContainerViewModel.panelStyle == QsPanelStyle.Penguin) {
-        Column(modifier = Modifier.fillMaxWidth().bodyScroll()) {
+        Column(modifier = Modifier.fillMaxWidth().bodyScroll(isAlwaysComposedContentVisible())) {
             PenguinGridQuickSettings(viewModel = qsContainerViewModel)
             VerticalSeparator(QuickSettingsShade.Dimensions.VerticalPadding)
         }
     } else if (qsContainerViewModel.panelStyle == QsPanelStyle.OneUi) {
-        Column(modifier = Modifier.fillMaxWidth().bodyScroll()) {
+        Column(modifier = Modifier.fillMaxWidth().bodyScroll(isAlwaysComposedContentVisible())) {
             OneUiGridQuickSettings(viewModel = qsContainerViewModel)
             VerticalSeparator(QuickSettingsShade.Dimensions.VerticalPadding)
         }
     } else if (qsContainerViewModel.panelStyle != QsPanelStyle.Default) {
-        Column(modifier = Modifier.fillMaxWidth().bodyScroll()) {
+        Column(modifier = Modifier.fillMaxWidth().bodyScroll(isAlwaysComposedContentVisible())) {
             QuickSettingsContent(
                 viewModel = qsContainerViewModel,
                 mediaInRow = false,
@@ -186,7 +186,7 @@ private fun ContentScope.StyledOverlayBodyContent(
             VerticalSeparator(QuickSettingsShade.Dimensions.VerticalPadding)
         }
     } else {
-        Column(modifier = Modifier.fillMaxWidth().bodyScroll()) {
+        Column(modifier = Modifier.fillMaxWidth().bodyScroll(isAlwaysComposedContentVisible())) {
             val isIdle = layoutState.transitionState is TransitionState.Idle
             val horizontalSpacing = dimensionResource(id = R.dimen.qs_tile_margin_horizontal)
             val showMedia = qsContainerViewModel.showMedia
@@ -361,9 +361,10 @@ private fun VerticalSeparator(height: Dp) {
 }
 
 @Composable
-private fun Modifier.bodyScroll(): Modifier {
+private fun Modifier.bodyScroll(shown: Boolean): Modifier {
     if (LocalQsWide.current || LocalQsWideFit.current != null) return this
     val scroll = rememberScrollState()
+    LaunchedEffect(shown) { if (!shown) scroll.scrollTo(0) }
     // Drop the scroller during the switch, as its clip cuts the trailing rows.
     if (LocalCosSwitchMotion.current?.active != true) return verticalScroll(scroll)
     return layout { measurable, constraints ->
