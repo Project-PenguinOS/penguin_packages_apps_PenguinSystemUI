@@ -376,9 +376,9 @@ fun StatusBarDynamicIslandChip(
                     (popupContent.model.artworkIcon as? IconModel.Loaded)?.drawable
                 }
                 if (cos) {
-                    CosVoicePrint(
+                    EqualizerBars(
                         playing = popupContent.model.isPlaying,
-                        size = CosIsland.IconSize,
+                        width = CosIsland.IconSize,
                         colors = rememberVoicePrintTint(artworkDrawable),
                     )
                 } else if (popupContent.model.isPlaying) {
@@ -416,7 +416,12 @@ fun StatusBarDynamicIslandChip(
             is PopupContentModel.SystemEvent ->
                 if (popupContent.kind == SystemEventKind.Call) {
                     if (cosCall) {
-                        CallWaveform(callHeight, active = viewModel.callStartTimeMs != null)
+                        EqualizerBars(
+                            playing = viewModel.callStartTimeMs != null,
+                            width = callHeight * 0.54f,
+                            colors = CallBarColors,
+                            source = VoiceLevels,
+                        )
                     } else {
                         CallVoicePrint(size = CosIsland.IconSize * 0.8f)
                     }
@@ -432,15 +437,11 @@ fun StatusBarDynamicIslandChip(
     }
 }
 
-/** Call audio never reaches the output mix, so this one is animated rather than measured. */
+internal val CallBarColors = IslandAccents.Calls to IslandAccents.Calls.copy(alpha = 0.7f)
+
 @Composable
 internal fun CallVoicePrint(size: Dp) {
-    CosVoicePrint(
-        playing = true,
-        size = size,
-        colors = IslandAccents.Calls to IslandAccents.Calls.copy(alpha = 0.7f),
-        reactive = false,
-    )
+    EqualizerBars(playing = true, width = size, colors = CallBarColors, source = VoiceLevels)
 }
 
 private val CallVoicePrintSize = 18.dp

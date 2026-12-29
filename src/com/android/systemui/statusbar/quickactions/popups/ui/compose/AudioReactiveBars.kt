@@ -17,65 +17,23 @@
 package com.android.systemui.statusbar.quickactions.popups.ui.compose
 
 import android.graphics.drawable.Drawable
-import android.os.SystemClock
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 import androidx.palette.graphics.Palette
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-
-private const val BAR_COUNT = 4
-
-private const val STALE_SIGNAL_TIMEOUT_MS = 400L
-
-private const val IDLE_STEP_MS = 600L
-
-private val PausedRestLevels = floatArrayOf(0.20f, 0.35f, 0.35f, 0.20f)
-
-private val BeatSpring = spring<Float>(
-    dampingRatio = 0.80f,
-    stiffness = 700f,
-)
-
-private val SettleSpring = spring<Float>(
-    dampingRatio = 0.72f,
-    stiffness = 140f,
-)
-
-private data class IdleConfig(val minLevel: Float, val maxLevel: Float)
-
-private val IdleConfigs = arrayOf(
-    IdleConfig(minLevel = 0.14f, maxLevel = 0.26f),
-    IdleConfig(minLevel = 0.22f, maxLevel = 0.42f),
-    IdleConfig(minLevel = 0.22f, maxLevel = 0.42f),
-    IdleConfig(minLevel = 0.14f, maxLevel = 0.26f),
-)
 
 @Composable
 fun AudioReactiveBars(
@@ -83,9 +41,6 @@ fun AudioReactiveBars(
     color: Color,
     modifier: Modifier = Modifier,
     artworkDrawable: Drawable? = null,
-    barWidth: Dp = 2.5.dp,
-    maxBarHeight: Dp = 13.dp,
-    spacing: Dp = 1.6.dp,
     startPadding: Dp = 0.dp,
 ) {
 
@@ -120,110 +75,10 @@ fun AudioReactiveBars(
         label = "visualizer_accent",
     )
 
-    val rawLevels = remember {
-        mutableStateListOf(*PausedRestLevels.toTypedArray())
-    }
-
-    val animatedLevels: List<Animatable<Float, AnimationVector1D>> = remember {
-        List(BAR_COUNT) { i -> Animatable(PausedRestLevels[i]) }
-    }
-
-    var lastCaptureUptimeMs by remember { mutableStateOf(0L) }
-    var reactiveActive by remember { mutableStateOf(false) }
-
-    val bands = rememberAudioBands(enabled = isPlaying, bands = BAR_COUNT)
-    LaunchedEffect(Unit) {
-        snapshotFlow { bands.value }
-            .collect { live ->
-                if (live == null) return@collect
-                lastCaptureUptimeMs = SystemClock.uptimeMillis()
-                for (i in live.indices) {
-                    rawLevels[i] = live[i].coerceIn(0.08f, 1f)
-                }
-            }
-    }
-
-    LaunchedEffect(Unit) {
-        snapshotFlow { rawLevels.toList() to isPlaying }
-            .distinctUntilChanged()
-            .collect { (targets, playing) ->
-                val spec = if (playing && reactiveActive) BeatSpring else SettleSpring
-                // Not awaited: a new capture retargets the bars before they settle.
-                targets.forEachIndexed { index, target ->
-                    launch {
-                        animatedLevels[index].animateTo(target, animationSpec = spec)
-                    }
-                }
-            }
-    }
-
-    LaunchedEffect(isPlaying, reactiveActive) {
-        if (!isPlaying) {
-            PausedRestLevels.forEachIndexed { i, v -> rawLevels[i] = v }
-            return@LaunchedEffect
-        }
-        if (reactiveActive) return@LaunchedEffect
-        var high = false
-        while (true) {
-            for (i in 0 until BAR_COUNT) {
-                val cfg = IdleConfigs[i]
-                val up = if (i % 2 == 0) high else !high
-                rawLevels[i] = if (up) cfg.maxLevel else cfg.minLevel
-            }
-            high = !high
-            kotlinx.coroutines.delay(IDLE_STEP_MS)
-        }
-    }
-
-    LaunchedEffect(isPlaying) {
-        if (!isPlaying) {
-            reactiveActive = false
-            return@LaunchedEffect
-        }
-        while (true) {
-            reactiveActive =
-                (SystemClock.uptimeMillis() - lastCaptureUptimeMs) < STALE_SIGNAL_TIMEOUT_MS
-            kotlinx.coroutines.delay(120L)
-        }
-    }
-
-    val totalWidth = barWidth * BAR_COUNT + spacing * (BAR_COUNT - 1)
-
-    Canvas(
-        modifier = modifier
-            .padding(start = startPadding)
-            .size(width = totalWidth, height = maxBarHeight),
-    ) {
-        val barPx = barWidth.toPx()
-        val spacingPx = spacing.toPx()
-        val maxH = size.height
-        val radius = CornerRadius(barPx / 2f, barPx / 2f)
-
-        for (index in 0 until BAR_COUNT) {
-            val level = animatedLevels[index].value.coerceIn(0.08f, 1f)
-
-            val barH = maxH * level
-            val left = index * (barPx + spacingPx)
-            val top = maxH - barH
-
-            val peakAlpha = (0.65f + level * 0.35f).coerceIn(0.65f, 1.00f)
-            val rootAlpha = (0.22f + level * 0.18f).coerceIn(0.22f, 0.40f)
-
-            val brush = Brush.verticalGradient(
-                colorStops = arrayOf(
-                    0f to accentColor.copy(alpha = peakAlpha * accentColor.alpha),
-                    1f to color.copy(alpha = rootAlpha * color.alpha),
-                ),
-                startY = top,
-                endY = maxH,
-            )
-
-            drawRoundRect(
-                brush = brush,
-                topLeft = Offset(left, top),
-                size = Size(barPx, barH),
-                cornerRadius = radius,
-            )
-        }
-    }
+    EqualizerBars(
+        playing = isPlaying,
+        width = 16.7.dp,
+        colors = accentColor to accentColor,
+        modifier = modifier.padding(start = startPadding),
+    )
 }

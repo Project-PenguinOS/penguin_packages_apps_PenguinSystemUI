@@ -207,7 +207,12 @@ private fun CallCard(
                         )
                     }
                 } else {
-                    CallWaveform(height = 40.dp, active = call.connected)
+                    EqualizerBars(
+                        playing = call.connected,
+                        width = 28.dp,
+                        colors = CallBarColors,
+                        source = VoiceLevels,
+                    )
                     val moreLabel = stringResource(PenguinR.string.dynamic_island_call_more)
                     call.onOpen?.let { open ->
                         Box(

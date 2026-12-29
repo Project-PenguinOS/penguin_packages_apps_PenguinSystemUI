@@ -90,6 +90,7 @@ import com.android.systemui.statusbar.featurepods.popups.ui.model.PopupChipModel
 import com.android.systemui.statusbar.featurepods.popups.ui.model.PopupContentModel
 import com.android.systemui.statusbar.featurepods.popups.ui.model.SystemEventKind
 import com.android.systemui.statusbar.featurepods.screenrecord.shared.model.ScreenRecordPopupModel
+import com.android.systemui.statusbar.quickactions.popups.ui.compose.AudioReactiveBars
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -698,7 +699,7 @@ private fun LunarisBarChipContent(
                                 color = if (ownMedia) rightPalette.second else colors.miniContent,
                                 artworkDrawable = (media.artworkIcon as? IconModel.Loaded)?.drawable,
                             )
-                        } else if (original) Spacer(Modifier.size(width = 14.8.dp, height = 13.dp))
+                        } else if (original) Spacer(Modifier.size(width = 16.7.dp, height = 13.dp))
                     } else if (appIcon != null || media.packageName != null) {
                         // MediaData.appIcon is the notification small icon, a monochrome mask
                         // that draws black untinted; show the launcher icon of the app instead.

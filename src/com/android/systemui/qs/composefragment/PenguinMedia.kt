@@ -65,6 +65,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableFloatStateOf
+import android.os.SystemClock
+import com.android.systemui.media.controls.ui.view.AmbientRedraw
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -94,14 +98,7 @@ import com.android.systemui.media.remedia.ui.viewmodel.MediaCardViewModel
 import com.android.systemui.media.remedia.ui.viewmodel.MediaNavigationViewModel
 import com.android.systemui.media.remedia.ui.viewmodel.MediaSecondaryActionViewModel
 import com.android.systemui.media.remedia.ui.viewmodel.MediaViewModel
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Spacer
@@ -134,10 +131,9 @@ import com.android.systemui.qs.shared.style.panelPress
 import com.android.systemui.qs.shared.style.isStockQsStyle
 import com.android.systemui.qs.shared.style.liquidGlassOn
 import com.android.systemui.qs.shared.style.glassRim
-import com.android.systemui.statusbar.quickactions.popups.ui.compose.rememberAudioBands
+import com.android.systemui.statusbar.quickactions.popups.ui.compose.EqualizerBars
 import kotlin.math.PI
 import kotlin.math.sin
-import kotlinx.coroutines.launch
 
 private val ArtworkCorner = 28.dp
 private val LogoSize = 44.dp
@@ -668,71 +664,33 @@ private fun OutputPill(card: MediaCardViewModel) {
 }
 
 @Composable
-private fun mediaWavePhase(animated: Boolean, durationMillis: Int, label: String): State<Float> {
+private fun mediaWavePhase(animated: Boolean, durationMillis: Int): State<Float> {
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     if (!animated || !lifecycleState.isAtLeast(Lifecycle.State.STARTED)) {
         return rememberUpdatedState(0f)
     }
     // Keep the state read inside Canvas; reading the phase here would recompose the
     // media card every frame instead of only invalidating its drawing.
-    return rememberInfiniteTransition(label = label)
-            .animateFloat(
-                initialValue = 0f,
-                targetValue = (2 * PI).toFloat(),
-                animationSpec = infiniteRepeatable(tween(durationMillis, easing = LinearEasing)),
-                label = "$label.phase",
-            )
+    val phase = remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(durationMillis) {
+        val start = SystemClock.uptimeMillis()
+        while (true) {
+            delay(AmbientRedraw.untilNextFrame())
+            val elapsed = (SystemClock.uptimeMillis() - start) % durationMillis
+            phase.floatValue = (2 * PI * elapsed / durationMillis).toFloat()
+        }
+    }
+    return phase
 }
 
 @Composable
 private fun Waveform(card: MediaCardViewModel) {
-    val playing = card.playPauseAction?.state == MediaSessionState.Playing
-    val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
-    val bands =
-        rememberAudioBands(
-            enabled = playing && lifecycleState.isAtLeast(Lifecycle.State.STARTED),
-            bands = 6,
-        )
-    val levels = remember { List(6) { Animatable(0.2f) } }
-    LaunchedEffect(Unit) {
-        snapshotFlow { bands.value }
-            .collect { live ->
-                if (live == null) return@collect
-                levels.forEachIndexed { i, level ->
-                    launch {
-                        level.animateTo(
-                            0.2f + 0.8f * live[i],
-                            spring(dampingRatio = 0.8f, stiffness = 700f),
-                        )
-                    }
-                }
-            }
-    }
-    // The sine sway only stands in while no audio levels come in.
-    val phase by mediaWavePhase(playing && bands.value == null, 1100, "Waveform")
     val color = MaterialTheme.colorScheme.onSurfaceVariant
-    Canvas(Modifier.size(width = 30.dp, height = 20.dp)) {
-        val bars = 6
-        val gap = size.width / bars
-        val stroke = gap * 0.45f
-        for (i in 0 until bars) {
-            val level =
-                when {
-                    !playing -> 0.2f
-                    bands.value != null -> levels[i].value
-                    else -> 0.35f + 0.65f * ((sin(phase * (1f + i * 0.37f) + i * 1.3f) + 1f) / 2f)
-                }
-            val h = size.height * level
-            val x = gap * i + gap / 2
-            drawLine(
-                color,
-                start = Offset(x, (size.height - h) / 2),
-                end = Offset(x, (size.height + h) / 2),
-                strokeWidth = stroke,
-                cap = StrokeCap.Round,
-            )
-        }
-    }
+    EqualizerBars(
+        playing = card.playPauseAction?.state == MediaSessionState.Playing,
+        width = 26.dp,
+        colors = color to color,
+    )
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -1402,8 +1360,7 @@ private fun MyUiSeekBar(navigation: MediaNavigationViewModel, modifier: Modifier
             targetValue = if (showing.isSquiggly) 2.dp else 0.dp,
             label = "MyUiSeekBar.amplitude",
         )
-    val phase by mediaWavePhase(showing.isSquiggly || amplitude.value > 0f, 1500,
-                               "MyUiSeekBar.phase")
+    val phase by mediaWavePhase(showing.isSquiggly || amplitude.value > 0f, 1500)
     val currentShowing by rememberUpdatedState(showing)
     val interactive = LocalMediaCardInteractive.current
     Canvas(
@@ -1441,7 +1398,7 @@ private fun MyUiSeekBar(navigation: MediaNavigationViewModel, modifier: Modifier
         wave.moveTo(0f, y)
         var x = 0f
         while (x < thumbX) {
-            x = minOf(x + 1f, thumbX)
+            x = minOf(x + 1.dp.toPx(), thumbX)
             wave.lineTo(x, y + amp * sin(x / wavelength * 2 * PI.toFloat() - phase))
         }
         drawPath(wave, Color.White, style = Stroke(width = stroke, cap = StrokeCap.Round))

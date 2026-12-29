@@ -73,7 +73,7 @@ import com.android.systemui.media.controls.shared.MediaSeekBarStyle
 import com.android.systemui.media.controls.shared.model.MediaAction
 import com.android.systemui.media.controls.ui.composable.StyledMediaSeekBar
 import com.android.systemui.statusbar.quickactions.dynamicisland.media.shared.model.MediaControlChipModel
-import com.android.systemui.statusbar.quickactions.popups.ui.compose.CosVoicePrint
+import com.android.systemui.statusbar.quickactions.popups.ui.compose.EqualizerBars
 import com.android.systemui.statusbar.quickactions.popups.ui.compose.LocalIslandCardPadding
 import com.android.systemui.statusbar.quickactions.popups.ui.compose.PopupSurface
 import com.android.systemui.statusbar.quickactions.popups.ui.compose.islandGlassCards
@@ -159,9 +159,9 @@ private fun CosMediaCardContent(
                     )
                 }
                 Box(Modifier.height(22.dp), contentAlignment = Alignment.Center) {
-                    CosVoicePrint(
+                    EqualizerBars(
                         playing = model.isPlaying,
-                        size = 26.dp,
+                        width = 26.dp,
                         colors = rememberVoicePrintTint(artwork),
                     )
                 }
