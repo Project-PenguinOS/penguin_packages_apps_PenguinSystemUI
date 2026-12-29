@@ -657,7 +657,8 @@ constructor(
         const val STACKED_STRETCH = 180f
         const val SMALL_STRETCH = 75f
         const val FOLLOW_HAND = 0.5f
-        const val HANDOFF_TIMEOUT_MS = 150L
+        // Out of the ambient display the launcher first has to start.
+        const val HANDOFF_TIMEOUT_MS = 350L
         const val HANDOFF_FADE_MS = 50
         const val FLY_BACK_WAIT_MS = 150L
         const val HOME_RECENT_MS = 1000L
