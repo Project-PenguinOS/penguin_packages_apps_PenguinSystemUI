@@ -590,7 +590,10 @@ private fun MediaPage(card: MediaCardViewModel) {
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
-                modifier = Modifier.basicMarquee(),
+                modifier =
+                    Modifier.basicMarquee(
+                        iterations = if (LockscreenMediaExpansion.dozing) 0 else 1
+                    ),
             )
             Text(
                 text = card.subtitle,

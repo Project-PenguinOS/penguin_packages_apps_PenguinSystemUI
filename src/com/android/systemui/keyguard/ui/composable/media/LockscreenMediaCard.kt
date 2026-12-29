@@ -406,7 +406,7 @@ private fun MediaCardBody(
             val showThumbnail = style != LockscreenMediaStyle.ALBUM_ART || inShade || lens
             Header(card, f, style, showThumbnail, inShade)
             Spacer(Modifier.height(lerp(16f, 12f, f).dp))
-            SeekBar(card)
+            SeekBar(card, inShade)
             Spacer(Modifier.height(10.dp))
             Controls(card)
         }
@@ -550,11 +550,12 @@ private fun StyleBackdrop(card: MediaCardViewModel, style: LockscreenMediaStyle,
 }
 
 @Composable
-private fun SeekBar(card: MediaCardViewModel) {
+private fun SeekBar(card: MediaCardViewModel, inShade: Boolean) {
     val showing = card.navigation as? MediaNavigationViewModel.Showing ?: return
     val current by rememberUpdatedState(showing)
     val progress = showing.progress.coerceIn(0f, 1f)
     val seekBarStyle by rememberMediaSeekBarStyle()
+    val folded by remember { derivedStateOf { LockscreenMediaExpansion.nowBarFolded } }
     Row(verticalAlignment = Alignment.CenterVertically) {
         TimeText(showing.progressText)
         if (seekBarStyle != MediaSeekBarStyle.DEFAULT) {
@@ -564,6 +565,7 @@ private fun SeekBar(card: MediaCardViewModel) {
                 artwork = (card.background as? CommonIcon.Loaded)?.drawable,
                 isPlaying = card.playPauseAction?.state == MediaSessionState.Playing,
                 modifier = Modifier.weight(1f).padding(horizontal = 10.dp).height(24.dp),
+                animationsAllowed = inShade || !folded,
             )
         } else Box(
             modifier =

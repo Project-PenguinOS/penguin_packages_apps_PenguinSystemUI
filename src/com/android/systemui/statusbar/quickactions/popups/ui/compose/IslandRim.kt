@@ -18,10 +18,8 @@ package com.android.systemui.statusbar.quickactions.popups.ui.compose
 
 import android.os.SystemClock
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -43,9 +41,13 @@ import com.android.systemui.statusbar.quickactions.popups.ui.model.PopupChipMode
 import com.android.systemui.statusbar.quickactions.popups.ui.model.PopupContentModel
 import com.android.systemui.statusbar.quickactions.popups.ui.model.SystemEventKind
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlinx.coroutines.delay
 
 internal val IslandRimStroke = 2.dp
+
+/** Roughly the length of the outline on a dense screen. */
+private const val RimLengthPx = 1000f
 
 /** [fraction] of the outline, clockwise from the top centre. */
 class IslandRim(private val animated: Animatable<Float, *>, val color: Color) {
@@ -83,9 +85,14 @@ internal fun rememberIslandRim(chip: PopupChipModel.Shown?): IslandRim? {
     if (target == null) return null
     val animated = remember(chip?.chipId) { Animatable(target) }
     LaunchedEffect(target) {
-        // Ticks run linearly into the next tick; seeks, new tracks and app updates spring.
-        if (tickMs > 0 && abs(target - animated.value) < 0.05f) {
-            animated.animateTo(target, tween(tickMs, easing = LinearEasing))
+        // Ticks creep on a pixel or so at a time; seeks, new tracks and app updates spring.
+        val from = animated.value
+        if (tickMs > 0 && abs(target - from) < 0.05f) {
+            val steps = ceil(abs(target - from) * RimLengthPx).toInt().coerceIn(1, tickMs / 33)
+            for (step in 1..steps) {
+                animated.snapTo(from + (target - from) * step / steps)
+                delay(tickMs.toLong() / steps)
+            }
         } else {
             animated.animateTo(target, spring(stiffness = Spring.StiffnessLow))
         }
