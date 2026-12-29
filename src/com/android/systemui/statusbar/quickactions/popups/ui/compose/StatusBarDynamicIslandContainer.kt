@@ -16,7 +16,10 @@
 
 package com.android.systemui.statusbar.quickactions.popups.ui.compose
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.unit.center
+import androidx.compose.ui.unit.toOffset
 import com.android.systemui.res.R
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -57,6 +60,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.center
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
@@ -79,6 +84,7 @@ import com.android.systemui.statusbar.quickactions.popups.ui.model.PopupChipMode
 import com.android.systemui.statusbar.quickactions.popups.ui.model.PopupContentModel
 import com.android.systemui.statusbar.quickactions.popups.ui.model.SystemEventKind
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -100,6 +106,8 @@ fun StatusBarDynamicIslandContainer(
     hasHiddenChips: Boolean = false,
     onRestoreHiddenChips: () -> Unit = {},
     onCardShownChanged: (Boolean) -> Unit = {},
+    /** Where the island's main pill is, or would be, in the window. */
+    onPillBoundsChanged: (android.graphics.Rect) -> Unit = {},
     lensPrivacy: LensPrivacy = LensPrivacy.None,
     onLight: Boolean = false,
     modifier: Modifier = Modifier,
@@ -279,6 +287,11 @@ fun StatusBarDynamicIslandContainer(
     val companionDiameter = DynamicIslandCompanionDiameter
     val companionBalance = companionDiameter + DynamicIslandCompanionGap
     val effectivePageCount = if (showCompanion) 1 else pagedChips.size
+    var lastPillSize by remember { mutableStateOf<Size?>(null) }
+    val restingPillSize =
+        with(LocalDensity.current) {
+            Size(RestingPillWidth.toPx(), CosIsland.height(cutoutSpec.holeSize).toPx())
+        }
 
     Box(
         modifier =
@@ -308,6 +321,17 @@ fun StatusBarDynamicIslandContainer(
                 .onGloballyPositioned { coordinates ->
                     if (lens) return@onGloballyPositioned
                     val b = coordinates.boundsInWindow()
+                    if (chips.isEmpty()) {
+                        // An empty island has no bounds, only a position.
+                        val center = coordinates.localToWindow(coordinates.size.center.toOffset())
+                        val x = cutoutSpec.cutoutCenterX ?: center.x
+                        val size = lastPillSize ?: restingPillSize
+                        onPillBoundsChanged(
+                            Rect(Offset(x, center.y) - size.center, size).toPixels()
+                        )
+                    } else if (!cos) {
+                        onPillBoundsChanged(b.toPixels())
+                    }
                     onIslandBoundsChanged(
                         if (chips.isEmpty()) {
                             android.graphics.Rect()
@@ -394,13 +418,24 @@ fun StatusBarDynamicIslandContainer(
                         hole = cutoutSpec.holeSize,
                         tall = chip.isCallChip(),
                         morph = fluid,
+                        arriving = chip.arriving,
                         rim = rememberIslandRim(chip),
                         onGone = {
                             present = false
                             leaving[0] = null
                         },
                         modifier =
-                            Modifier.pointerInput(pagedChips.size, chip.chipId) {
+                            Modifier.onGloballyPositioned { coordinates ->
+                                if (selectedChip == null || popupVisible || chip.arriving) {
+                                    return@onGloballyPositioned
+                                }
+                                val pill = coordinates.boundsInWindow()
+                                if (pill.width < pill.height || pill.isEmpty) {
+                                    return@onGloballyPositioned
+                                }
+                                lastPillSize = pill.size
+                                onPillBoundsChanged(pill.toPixels())
+                            }.pointerInput(pagedChips.size, chip.chipId) {
                                 detectHorizontalDragGestures(
                                     onDragStart = { dragged = 0f },
                                     onDragEnd = {
@@ -690,6 +725,14 @@ private fun SwipeToRestoreArea(onRestore: () -> Unit) {
         }
     )
 }
+
+/** A usual pill, for an app that closes into the island before it has shown one. */
+private val RestingPillWidth = 124.dp
+
+private fun Rect.toPixels() =
+    android.graphics.Rect(
+        left.roundToInt(), top.roundToInt(), right.roundToInt(), bottom.roundToInt(),
+    )
 
 private val RestoreAreaWidth = 120.dp
 private val RestoreAreaHeight = 32.dp

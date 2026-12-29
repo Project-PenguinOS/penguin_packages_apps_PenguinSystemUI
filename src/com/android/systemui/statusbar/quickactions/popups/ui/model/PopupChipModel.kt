@@ -188,6 +188,8 @@ sealed class PopupChipModel {
         val onPopupShown: () -> Unit = {},
         val onPopupHidden: () -> Unit = {},
         val ownerPackage: String? = null,
+        /** The app is still flying into the island, which keeps the chip unseen until it lands. */
+        val arriving: Boolean = false,
     ) : PopupChipModel() {
         override val logName = "Shown(id=$chipId, toggled=$isPopupShown)"
     }

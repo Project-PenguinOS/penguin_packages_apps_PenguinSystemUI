@@ -18,6 +18,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.UserHandle
 import android.provider.Settings
+import android.view.Display
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -44,6 +45,7 @@ import com.android.systemui.statusbar.quickactions.popups.shared.DynamicIslandFe
 import com.android.systemui.statusbar.quickactions.popups.ui.compose.StatusBarDynamicIslandContainer
 import com.android.systemui.statusbar.quickactions.popups.ui.compose.dynamicIslandAvoidsAppHandles
 import com.android.systemui.statusbar.quickactions.popups.ui.viewmodel.DynamicIslandChipsViewModelStore
+import com.android.systemui.statusbar.quickactions.popups.ui.viewmodel.IslandFlights
 import com.android.wm.shell.windowdecor.viewholder.AppHandlePositionCallback
 import com.android.wm.shell.windowdecor.viewholder.AppHandles
 import java.util.Optional
@@ -58,6 +60,7 @@ constructor(
     private val keyguardViewBinder: KeyguardDynamicIslandViewBinder,
     private val appHandles: Optional<AppHandles>,
     @Main private val mainExecutor: Executor,
+    private val flights: IslandFlights,
 ) : StatusBarIsland {
 
     override fun attachKeyguard(statusBar: View) {
@@ -67,6 +70,7 @@ constructor(
     override fun attach(statusBar: View, onBoundsChanged: (Rect) -> Unit) {
         val context = statusBar.context
         val overlap = StatusIconOverlap(statusBar)
+        val takesFlights = context.displayId == Display.DEFAULT_DISPLAY
         val cardCover = CardIconCover(statusBar)
 
         // Lunaris Bar fades the status icons it covers itself, so ours steps aside for it.
@@ -76,6 +80,7 @@ constructor(
             val island = isDynamicIslandSettingEnabled(context)
             lunarisBar.value = isLunarisBarEngine(context)
             overlap.enabled = island && !lunarisBar.value
+            if (takesFlights) flights.enabled = overlap.enabled
             if (!overlap.enabled) {
                 overlap.reset()
                 cardCover.setCovered(false)
@@ -175,6 +180,9 @@ constructor(
                                     onRestoreHiddenChips = islandViewModel::restoreHiddenChips,
                                     onCardShownChanged = { shown ->
                                         cardCover.setCovered(shown && overlap.enabled)
+                                    },
+                                    onPillBoundsChanged = { bounds ->
+                                        if (takesFlights) flights.setBounds(bounds)
                                     },
                                     lensPrivacy = islandViewModel.lensPrivacy,
                                     onLight = onLight.value,

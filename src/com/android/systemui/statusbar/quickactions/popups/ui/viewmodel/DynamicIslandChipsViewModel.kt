@@ -19,6 +19,7 @@ package com.android.systemui.statusbar.quickactions.popups.ui.viewmodel
 import com.android.systemui.statusbar.chips.call.ui.viewmodel.CallChipViewModel
 import com.android.systemui.statusbar.chips.ui.viewmodel.IslandChipClaims
 import com.android.systemui.statusbar.quickactions.liveactivity.ui.viewmodel.LiveActivityPopupChipsViewModel
+import android.app.WindowConfiguration.ACTIVITY_TYPE_HOME
 import android.content.Context
 import android.database.ContentObserver
 import android.os.Handler
@@ -82,6 +83,7 @@ constructor(
     private val shadeInteractor: ShadeInteractor,
     private val userTracker: UserTracker,
     private val lensPrivacySource: LensPrivacySource,
+    private val flights: IslandFlights,
     systemEventChipsFactory: SystemEventPopupChipsViewModel.Factory,
     mediaControlChipFactory: MediaControlChipViewModel.Factory,
     screenRecordChipFactory: ScreenRecordPopupChipViewModel.Factory,
@@ -158,8 +160,12 @@ constructor(
         }
 
     private fun updateForegroundPackage() {
-        val top = ActivityManagerWrapper.getInstance().runningTask?.topActivity?.packageName
+        val task = ActivityManagerWrapper.getInstance().runningTask
+        val top = task?.topActivity?.packageName
         if (top != foregroundPackage) {
+            if (task?.topActivityType == ACTIVITY_TYPE_HOME && !isOnLockscreen) {
+                foregroundPackage?.let(flights::onAppLeft)
+            }
             foregroundPackage = top
             showPopup(null)
         }
@@ -322,8 +328,29 @@ constructor(
             if (isLens && isDynamicIslandEnabled && !isShadeVisible) lensPrivacySource.current
             else LensPrivacy.None
 
+    /** The apps with a chip, which their windows can close into. */
+    val flightPackages: List<String> by derivedStateOf {
+        if (isLens || isOnLockscreen || currentShownPopupChipId != null) {
+            emptyList()
+        } else {
+            ownedPopupChips.filterNot { it.isHidden() }.mapNotNull { it.ownerPackage }.distinct()
+        }
+    }
+
     /** The chips the island would show, swiped-away ones included. */
     private val activePopupChips: List<PopupChipModel.Shown> by derivedStateOf {
+        val openApp =
+            foregroundPackage.takeUnless {
+                isOnLockscreen || it == flights.landed || it == flights.arriving
+            }
+        val chips = ownedPopupChips.filter { it.ownerPackage == null || it.ownerPackage != openApp }
+        // An app landing beside other chips joins them then; until it does they stay as they are.
+        val arriving = flights.arriving ?: return@derivedStateOf chips
+        chips.filter { it.ownerPackage != arriving }.ifEmpty { chips }
+    }
+
+    /** Those chips with the open app's own. */
+    private val ownedPopupChips: List<PopupChipModel.Shown> by derivedStateOf {
         if (!isDynamicIslandEnabled || (isOnLockscreen && !isLockscreenEnabled) || isShadeVisible) {
             return@derivedStateOf emptyList()
         }
@@ -350,11 +377,9 @@ constructor(
                 )
             }
 
-        val openApp = if (isOnLockscreen) null else foregroundPackage
         val live = liveChips()
         val countsDown = live.any { it.isCountdown() }
         (systemEventChips.chips + candidateChips.filterIsInstance<PopupChipModel.Shown>() + live)
-            .filter { it.ownerPackage == null || it.ownerPackage != openApp }
             .filterNot { isLens && (it.isLensAlert() || countsDown && it.isTimer()) }
     }
 
@@ -381,6 +406,7 @@ constructor(
                     if (currentShownPopupChipId == chip.chipId) showPopup(null)
                 },
                 hide = { hideChip(chip.chipId) },
+                arriving = chip.ownerPackage != null && chip.ownerPackage == flights.arriving,
             )
         }
     }
@@ -451,7 +477,7 @@ constructor(
                         isDynamicIslandEnabled,
                         (isReadyForAutoPopup || (isOnLockscreen && isLockscreenEnabled)) &&
                             !isShadeVisible,
-                    ) to visiblePopupChips.map { it.chipId }.toSet()
+                    ) to visiblePopupChips.filterNot { it.arriving }.map { it.chipId }.toSet()
                 }.collect { (state, visibleIds) ->
                     val (chips, enabled, canAutoPopup) = state
                     val ids = chips.map { it.chipId }.toSet()

@@ -138,6 +138,8 @@ internal fun CosIslandShell(
      * steps aside at once instead of folding into the camera, and comes back at full size.
      */
     morph: Boolean = false,
+    /** A closing app is flying here: an empty capsule waits for it, and fills when it lands. */
+    arriving: Boolean = false,
     rim: IslandRim? = null,
     content: @Composable () -> Unit,
 ) {
@@ -179,6 +181,8 @@ internal fun CosIslandShell(
     val currentVisible by rememberUpdatedState(visible)
     val currentOnGone by rememberUpdatedState(onGone)
     val currentMorph by rememberUpdatedState(morph)
+    val currentArriving by rememberUpdatedState(arriving)
+    var awaitingApp by remember { mutableStateOf(false) }
     var handedToCard by remember { mutableStateOf(false) }
 
     suspend fun nextNatural(): IntSize {
@@ -222,13 +226,9 @@ internal fun CosIslandShell(
         handedToCard = true
     }
 
-    // The card shrinks back into the capsule's shape and the capsule takes over at full size. It
-    // lands still moving inwards, so it squeezes a little and springs back, and its content
+    // Lands still moving inwards, so it squeezes a little and springs back, and its content
     // sharpens in a beat later, like the iPhone.
-    suspend fun takeFromCard() = coroutineScope {
-        // The card is still shrinking over the capsule; land when it gets here.
-        delay(MorphTakeOverMillis)
-        handedToCard = false
+    suspend fun land() = coroutineScope {
         val target = nextNatural().width.toFloat()
         width.snapTo(target)
         height.snapTo(heightPx)
@@ -241,6 +241,40 @@ internal fun CosIslandShell(
         }
         launch { alpha.animateTo(1f, tween(220, delayMillis = MorphContentDelayMillis)) }
         blur.animateTo(0f, tween(260, delayMillis = MorphContentDelayMillis))
+    }
+
+    // The card shrinks back into the capsule's shape and the capsule takes over at full size.
+    suspend fun takeFromCard() {
+        // The card is still shrinking over the capsule; land when it gets here.
+        delay(MorphTakeOverMillis)
+        handedToCard = false
+        land()
+    }
+
+    suspend fun awaitApp() = coroutineScope {
+        awaitingApp = true
+        val target = nextNatural().width.toFloat()
+        scale.snapTo(1f)
+        launch { width.animateTo(target, tween(AwaitMillis, easing = CosIsland.SwitchSettle)) }
+        height.animateTo(heightPx, tween(AwaitMillis, easing = CosIsland.SwitchSettle))
+    }
+
+    // As on the iPhone: swallows the window with a bulge, then widens as its content sharpens in.
+    suspend fun swallowApp() = coroutineScope {
+        val target = nextNatural().width.toFloat()
+        val tallest = with(density) { CosIsland.maxHeight.toPx() }
+        launch {
+            height.animateTo(
+                (heightPx * SwallowHeight).coerceAtMost(maxOf(heightPx, tallest)),
+                tween(SwallowMillis, easing = CosIsland.SwitchSettle),
+            )
+            height.animateTo(heightPx, SwallowSettle)
+        }
+        width.animateTo(target * SwallowWidth, tween(SwallowMillis, easing = CosIsland.SwitchSettle))
+        delay(SwallowHoldMillis)
+        launch { alpha.animateTo(1f, tween(220)) }
+        launch { blur.animateTo(0f, tween(260)) }
+        width.animateTo(target, SwallowSettle)
     }
 
     suspend fun switchTo(newKey: Any) = coroutineScope {
@@ -263,13 +297,26 @@ internal fun CosIslandShell(
     }
 
     LaunchedEffect(Unit) {
-        snapshotFlow { currentVisible to currentKey }
-            .collectLatest { (shown, newKey) ->
+        snapshotFlow {
+                val unseen = awaitingApp || (width.value == 0f && alpha.value == 0f)
+                Triple(currentVisible, currentKey, currentArriving && unseen)
+            }
+            .collectLatest { (shown, newKey, comingApp) ->
                 busy = true
                 when {
                     !shown -> {
+                        awaitingApp = false
                         if (currentMorph && alpha.value > 0.5f) handToCard() else disappear()
                         currentOnGone()
+                    }
+                    comingApp -> {
+                        shownKey = newKey
+                        awaitApp()
+                    }
+                    awaitingApp -> {
+                        shownKey = newKey
+                        awaitingApp = false
+                        swallowApp()
                     }
                     newKey != shownKey && alpha.value > 0.5f -> switchTo(newKey)
                     else -> {
@@ -364,6 +411,12 @@ internal fun CosIslandShell(
     }
 }
 
+private const val AwaitMillis = 140
+private const val SwallowMillis = 100
+private const val SwallowHoldMillis = 130L
+private const val SwallowHeight = 1.18f
+private const val SwallowWidth = 0.84f
+private val SwallowSettle = spring<Float>(dampingRatio = 0.7f, stiffness = 320f)
 private const val MorphHandOverMillis = 80L
 private const val MorphContentDelayMillis = 60
 private const val MorphTakeOverMillis = FluidCardCloseMillis - 160L

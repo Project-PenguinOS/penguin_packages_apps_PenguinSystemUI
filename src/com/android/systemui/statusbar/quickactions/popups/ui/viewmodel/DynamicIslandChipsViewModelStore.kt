@@ -16,6 +16,7 @@
 
 package com.android.systemui.statusbar.quickactions.popups.ui.viewmodel
 
+import android.view.Display
 import androidx.compose.runtime.snapshotFlow
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Application
@@ -31,6 +32,7 @@ constructor(
     private val factory: DynamicIslandChipsViewModel.Factory,
     @Application private val applicationScope: CoroutineScope,
     private val islandStateRepository: DynamicIslandStateRepository,
+    private val flights: IslandFlights,
 ) {
     private val viewModels = mutableMapOf<Int, DynamicIslandChipsViewModel>()
 
@@ -42,6 +44,11 @@ constructor(
                 applicationScope.launch {
                     snapshotFlow { model.canShowCalls }.collect {
                         islandStateRepository.setPenguinCanShowCalls(displayId, it)
+                    }
+                }
+                if (displayId == Display.DEFAULT_DISPLAY) {
+                    applicationScope.launch {
+                        snapshotFlow { model.flightPackages }.collect(flights::setPackages)
                     }
                 }
             }
