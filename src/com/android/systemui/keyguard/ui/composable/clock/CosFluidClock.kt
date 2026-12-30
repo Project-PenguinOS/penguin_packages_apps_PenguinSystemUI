@@ -28,6 +28,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -121,6 +122,8 @@ constructor(
     private var screenOffset = Offset.Zero
     private var lastDigits: Rect? = null
     private var lastHeight = 0
+    // Where the clock rests, for an unlock before it was ever drawn.
+    private var restingHandoff: (() -> LockscreenClockFace.Handoff?)? = null
     // The launcher's flight shows a few frames after the handoff, and tells us once it has drawn
     // by sending its clock state again. Until then this face keeps drawing the clock where it
     // left it, so the clock never blinks out. A short timeout covers a launcher that never says.
@@ -265,6 +268,7 @@ constructor(
             handedOff = false
             onDispose {
                 handedOff = false
+                restingHandoff = null
                 lastDigits = null
                 lastCells = null
                 lastLayout = null
@@ -312,6 +316,17 @@ constructor(
         }
         val time = remember(now) { timeText(context, now) }
         val date = remember(now) { FluidDate.text(now) }
+        SideEffect {
+            restingHandoff = {
+                selectedRegion()?.let { region ->
+                    val origin = IntArray(2).also { view.getLocationOnScreen(it) }
+                    restPose(region, time, density).handoff(
+                        time,
+                        Offset(origin[0].toFloat(), origin[1].toFloat()),
+                    )
+                }
+            }
+        }
         val digitPaint = remember { Paint(Paint.ANTI_ALIAS_FLAG) }
         val datePaint = remember { newDatePaint() }
         Canvas(
@@ -377,16 +392,10 @@ constructor(
                 morphStarts++
             }
             val cells = morph.apply(target)
-            lastDigits =
-                Rect(
-                    (pose.left + screenOffset.x).roundToInt(),
-                    (pose.top + screenOffset.y).roundToInt(),
-                    (pose.left + pose.width(time) + screenOffset.x).roundToInt(),
-                    (pose.top + pose.height + screenOffset.y).roundToInt(),
-                )
-            lastHeight =
-                pose.stretch.roundToInt().coerceIn(1, 1000) +
-                    if (pose.stacked) FluidDigits.STACKED else 0
+            pose.handoff(time, screenOffset).let {
+                lastDigits = it.bounds
+                lastHeight = it.fontHeight
+            }
             lastCells = cells
             lastTarget = target
             lastLayout = layout
@@ -519,9 +528,20 @@ constructor(
 
     override fun handoff(): LockscreenClockFace.Handoff? {
         if (!isEnabled || handedOff) return null
-        val digits = lastDigits ?: return null
+        val digits = lastDigits ?: return restingHandoff?.invoke()
         return LockscreenClockFace.Handoff(Rect(digits), lastHeight)
     }
+
+    private fun FluidDigits.Pose.handoff(time: String, offset: Offset) =
+        LockscreenClockFace.Handoff(
+            Rect(
+                (left + offset.x).roundToInt(),
+                (top + offset.y).roundToInt(),
+                (left + width(time) + offset.x).roundToInt(),
+                (top + height + offset.y).roundToInt(),
+            ),
+            stretch.roundToInt().coerceIn(1, 1000) + if (stacked) FluidDigits.STACKED else 0,
+        )
 
     override fun onHandedOff() {
         // Nothing takes the clock over: it fades with the lock screen instead of being held.
