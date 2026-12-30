@@ -16,7 +16,11 @@
 
 package com.android.systemui.statusbar.quickactions.popups.ui.compose
 
+import android.app.AppGlobals
 import android.hardware.display.DisplayManager
+import android.media.AudioAttributes
+import android.media.AudioManager
+import android.media.AudioPlaybackConfiguration
 import android.media.audiofx.Visualizer
 import android.os.Handler
 import android.os.HandlerThread
@@ -58,6 +62,8 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 private const val TAG = "EqualizerBars"
+private val MusicUsages =
+    setOf(AudioAttributes.USAGE_MEDIA, AudioAttributes.USAGE_GAME, AudioAttributes.USAGE_UNKNOWN)
 private const val BARS = 6
 
 /** Every step redraws the window the bars sit in, so they move at 30 fps, not at the panel's rate. */
@@ -207,13 +213,30 @@ internal abstract class EqualizerSource {
         }
 }
 
-/** The output mix, through one Visualizer for the process. */
+/**
+ * The playing app's audio, through one Visualizer for the process. It listens to the app's session
+ * and not to the output mix, which misses everything played through the spatializer.
+ */
 internal object MusicLevels : EqualizerSource() {
     private const val RELEASE_DELAY_MS = 2_000L
+    private const val OUTPUT_MIX = 0
 
     // Creating and releasing the effect blocks for 15-20 ms.
     private val worker by lazy { Handler(HandlerThread(TAG).apply { start() }.looper) }
+    private val audioManager by lazy {
+        AppGlobals.getInitialApplication().getSystemService(AudioManager::class.java)!!
+    }
+
+    // Worker thread only.
     private var visualizer: Visualizer? = null
+    private var session = OUTPUT_MIX
+    private var following = false
+
+    private val playback =
+        object : AudioManager.AudioPlaybackCallback() {
+            override fun onPlaybackConfigChanged(configs: List<AudioPlaybackConfiguration>) =
+                follow(configs)
+        }
 
     private val listener =
         object : Visualizer.OnDataCaptureListener {
@@ -233,6 +256,8 @@ internal object MusicLevels : EqualizerSource() {
 
     private val close = Runnable {
         // Released, not disabled: another process may share the effect.
+        audioManager.unregisterAudioPlaybackCallback(playback)
+        following = false
         runCatching { visualizer?.release() }
         visualizer = null
     }
@@ -240,9 +265,36 @@ internal object MusicLevels : EqualizerSource() {
     override fun start() {
         worker.removeCallbacks(close)
         worker.post {
-            if (visualizer == null) visualizer = open()
+            if (!following) {
+                following = true
+                audioManager.registerAudioPlaybackCallback(playback, worker)
+            }
+            follow(audioManager.activePlaybackConfigurations)
         }
     }
+
+    private fun follow(configs: List<AudioPlaybackConfiguration>) {
+        val next = musicSession(configs)
+        if (visualizer != null && (next == session || next == OUTPUT_MIX)) return
+        runCatching { visualizer?.release() }
+        session = next
+        visualizer = open(next) ?: if (next != OUTPUT_MIX) open(OUTPUT_MIX) else null
+    }
+
+    private fun musicSession(configs: List<AudioPlaybackConfiguration>): Int =
+        configs
+            .filter {
+                it.playerState == AudioPlaybackConfiguration.PLAYER_STATE_STARTED &&
+                    it.sessionId > 0 &&
+                    it.audioAttributes.usage in MusicUsages
+            }
+            .maxWithOrNull(
+                compareBy(
+                    { it.audioAttributes.usage == AudioAttributes.USAGE_MEDIA },
+                    { it.playerInterfaceId },
+                )
+            )
+            ?.sessionId ?: OUTPUT_MIX
 
     override fun stop() {
         targets.fill(0f)
@@ -250,9 +302,9 @@ internal object MusicLevels : EqualizerSource() {
         worker.postDelayed(close, RELEASE_DELAY_MS)
     }
 
-    private fun open(): Visualizer? =
+    private fun open(session: Int): Visualizer? =
         runCatching {
-                Visualizer(0).apply {
+                Visualizer(session).apply {
                     if (!enabled) {
                         captureSize = Visualizer.getCaptureSizeRange()[1].coerceAtMost(1024)
                     }
@@ -265,12 +317,12 @@ internal object MusicLevels : EqualizerSource() {
                     // Called on the worker. The effect stays dead once the audio server has gone.
                     setServerDiedListener {
                         runCatching { release() }
-                        if (visualizer === this) visualizer = if (inUse) open() else null
+                        if (visualizer === this) visualizer = if (inUse) open(session) else null
                     }
                     enabled = true
                 }
             }
-            .onFailure { Log.w(TAG, "No output mix visualizer", it) }
+            .onFailure { Log.w(TAG, "No visualizer for session $session", it) }
             .getOrNull()
 }
 
