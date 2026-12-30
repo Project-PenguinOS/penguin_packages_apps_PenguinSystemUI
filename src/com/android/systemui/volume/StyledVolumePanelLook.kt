@@ -202,7 +202,8 @@ class StyledVolumePanelLook(private val style: VolumePanelStyle) : VolumePanelLo
     private fun bindColumn(view: View, host: VolumePanelLook.PanelHost) {
         view.requireViewById<View>(SysR.id.volume_dialog_background).visibility = View.INVISIBLE
         host.mainSliderContainer.updateLayoutParams<ConstraintLayout.LayoutParams> {
-            height =
+            height = ConstraintLayout.LayoutParams.MATCH_CONSTRAINT
+            matchConstraintMaxHeight =
                 view.context.resources.getDimensionPixelSize(
                     if (isCos) {
                         R.dimen.volume_panel_cos_slider_height
@@ -355,7 +356,11 @@ class StyledVolumePanelLook(private val style: VolumePanelStyle) : VolumePanelLo
         }
         findViewById<ConstraintLayout>(R.id.volume_dialog_myui_card)?.minWidth =
             if (isExpanded) {
-                context.resources.getDimensionPixelSize(R.dimen.volume_panel_myui_expanded_width)
+                context.resources
+                    .getDimensionPixelSize(R.dimen.volume_panel_myui_expanded_width)
+                    .coerceAtMost(
+                        resources.displayMetrics.widthPixels - paddingLeft - paddingRight
+                    )
             } else {
                 0
             }

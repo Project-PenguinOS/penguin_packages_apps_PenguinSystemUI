@@ -35,12 +35,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.compose.modifiers.thenIf
@@ -171,11 +174,21 @@ fun VolumePanelSlider(
     val collectedSliderStateModel by viewModel.state.collectAsStateWithLifecycle(null)
     val sliderStateModel = collectedSliderStateModel ?: return
     val interactionSource = remember { MutableInteractionSource() }
+    // The panel shrinks the slider where the screen is too short or too narrow for it.
+    var sliderSize by remember { mutableStateOf(DpSize.Zero) }
+    val density = LocalDensity.current
+    val sizedModifier =
+        modifier.onSizeChanged {
+            sliderSize = with(density) { DpSize(it.width.toDp(), it.height.toDp()) }
+        }
 
     val trackSize =
         when {
             isMyUi -> dimensionResource(R.dimen.volume_panel_myui_track_size)
-            isOneUi -> dimensionResource(R.dimen.volume_panel_oneui_track_size)
+            isOneUi -> {
+                val size = dimensionResource(R.dimen.volume_panel_oneui_track_size)
+                if (sliderSize.width > 0.dp) min(size, sliderSize.width) else size
+            }
             isPillStyle -> dimensionResource(R.dimen.volume_panel_expandable_track_size)
             else -> dimensions.trackSize
         }
@@ -198,10 +211,7 @@ fun VolumePanelSlider(
                     val span = range.endInclusive - range.start
                     val fraction =
                         if (span <= 0f) 0f else (sliderStateModel.value - range.start) / span
-                    val iconCoveredFraction =
-                        dimensions.iconSize /
-                            dimensionResource(R.dimen.volume_panel_expandable_slider_height)
-                    if (fraction > iconCoveredFraction) {
+                    if (sliderSize.height * fraction > dimensions.iconSize) {
                         colorResource(R.color.volume_panel_expandable_icon_on_active)
                     } else {
                         colorResource(R.color.volume_panel_expandable_icon_on_inactive)
@@ -416,7 +426,7 @@ fun VolumePanelSlider(
             )
         val shape = RoundedCornerShape(50)
         Box(
-            modifier.width(width).pointerInput(Unit) {
+            sizedModifier.width(width).pointerInput(Unit) {
                 awaitPointerEventScope {
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
@@ -444,8 +454,7 @@ fun VolumePanelSlider(
                         .fillMaxHeight(fraction)
                         .background(Color(0xF7FFFFFF))
                 )
-                val covered =
-                    dimensionResource(R.dimen.volume_panel_cos_slider_height) * fraction > 32.dp
+                val covered = sliderSize.height * fraction > 32.dp
                 Icon(
                     icon = sliderStateModel.icon,
                     tint = { if (covered) Color(0xB3000000) else Color(0xE6FFFFFF) },
@@ -464,7 +473,7 @@ fun VolumePanelSlider(
         }
     } else if (isMyUi) {
         val iconTint = colorResource(R.color.volume_panel_myui_icon)
-        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = modifier) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = sizedModifier) {
             slider(Modifier.weight(1f))
             Icon(
                 icon = sliderStateModel.icon,
@@ -473,7 +482,7 @@ fun VolumePanelSlider(
             )
         }
     } else if (isOneUi && showLabel) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = modifier) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = sizedModifier) {
             slider(Modifier.weight(1f))
             Text(
                 text = sliderStateModel.label,
@@ -484,7 +493,7 @@ fun VolumePanelSlider(
             )
         }
     } else {
-        slider(modifier)
+        slider(sizedModifier)
     }
 }
 

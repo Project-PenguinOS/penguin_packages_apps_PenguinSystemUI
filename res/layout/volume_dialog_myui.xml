@@ -23,12 +23,13 @@
      The ids are the ones the volume dialog view binders look for. There is no ringer drawer here,
      and VolumeDialogRingerViewBinder skips the card styles because of that.
 -->
-<LinearLayout
+<com.android.systemui.volume.VolumeCardLinearLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/volume_dialog"
     android:layout_width="wrap_content"
     android:layout_height="wrap_content"
+    android:layout_gravity="center_vertical"
     android:alpha="0"
     android:clipChildren="false"
     android:gravity="center_horizontal"
@@ -242,4 +243,4 @@
         android:tint="@color/volume_panel_myui_icon"
         android:visibility="gone"/>
 
-</LinearLayout>
+</com.android.systemui.volume.VolumeCardLinearLayout>

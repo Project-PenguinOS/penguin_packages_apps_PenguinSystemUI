@@ -21,12 +21,13 @@
      Collapsed, the header goes away and the dots on top of the only pill expand the panel again -
      see VolumeDialogExpandButtonViewBinder.
 -->
-<androidx.constraintlayout.widget.ConstraintLayout
+<com.android.systemui.volume.VolumeCardConstraintLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/volume_dialog"
     android:layout_width="wrap_content"
     android:layout_height="wrap_content"
+    android:layout_gravity="center_vertical"
     android:alpha="0"
     android:background="@drawable/volume_panel_oneui_background"
     android:clipChildren="false">
@@ -186,4 +187,4 @@
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintStart_toStartOf="parent"/>
 
-</androidx.constraintlayout.widget.ConstraintLayout>
+</com.android.systemui.volume.VolumeCardConstraintLayout>
