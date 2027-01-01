@@ -80,6 +80,33 @@ internal fun rememberCosArtTint(artwork: Drawable?): Color {
     return animateColorAsState(tint, tween(450), label = "cos_art_tint").value
 }
 
+/** How close two colors are when they read as the same one. */
+private const val ONE_TONE = 0.05f
+
+private fun distance(pair: Pair<Color, Color>): Float {
+    val red = pair.first.red - pair.second.red
+    val green = pair.first.green - pair.second.green
+    val blue = pair.first.blue - pair.second.blue
+    return red * red + green * green + blue * blue
+}
+
+/** The two that differ most once they are lifted to pastels; one color makes both ends. */
+private fun mostDistinct(swatches: List<Palette.Swatch>): Pair<Color, Color>? {
+    val colors =
+        swatches
+            .map { swatch ->
+                val hsv = FloatArray(3)
+                android.graphics.Color.colorToHSV(swatch.rgb, hsv)
+                hsv[1] = hsv[1].coerceIn(0.25f, 0.55f)
+                hsv[2] = hsv[2].coerceIn(0.85f, 0.95f)
+                Color(android.graphics.Color.HSVToColor(hsv))
+            }
+            .distinct()
+    return colors
+        .flatMapIndexed { i, first -> colors.drop(i + 1).map { first to it } }
+        .maxByOrNull(::distance) ?: colors.firstOrNull()?.let { it to it }
+}
+
 /** Lift two distinct artwork colors so the waveform stays pastel and legible on black. */
 @Composable
 internal fun rememberVoicePrintTint(artwork: Drawable?): Pair<Color, Color> {
@@ -91,37 +118,19 @@ internal fun rememberVoicePrintTint(artwork: Drawable?): Pair<Color, Color> {
             else withContext(Dispatchers.Default) {
                 runCatching {
                     val palette = Palette.from(artwork.toBitmap(64, 64)).generate()
-                    val candidates =
+                    val bright =
                         listOfNotNull(
-                                palette.lightVibrantSwatch,
-                                palette.vibrantSwatch,
-                                palette.dominantSwatch,
-                                palette.lightMutedSwatch,
-                                palette.mutedSwatch,
-                            )
-                            .map { swatch ->
-                                val hsv = FloatArray(3)
-                                android.graphics.Color.colorToHSV(swatch.rgb, hsv)
-                                hsv[1] = hsv[1].coerceIn(0.25f, 0.55f)
-                                hsv[2] = hsv[2].coerceIn(0.85f, 0.95f)
-                                Color(android.graphics.Color.HSVToColor(hsv))
-                            }
-                            .distinct()
-                    var pair = candidates.firstOrNull()?.let { it to it } ?: fallback
-                    var greatestDistance = 0f
-                    for (i in candidates.indices) {
-                        for (j in i + 1 until candidates.size) {
-                            val first = candidates[i]
-                            val second = candidates[j]
-                            val red = first.red - second.red
-                            val green = first.green - second.green
-                            val blue = first.blue - second.blue
-                            val distance = red * red + green * green + blue * blue
-                            if (distance > greatestDistance) {
-                                greatestDistance = distance
-                                pair = first to second
-                            }
-                        }
+                            palette.lightVibrantSwatch,
+                            palette.vibrantSwatch,
+                            palette.dominantSwatch,
+                            palette.lightMutedSwatch,
+                            palette.mutedSwatch,
+                        )
+                    var pair = mostDistinct(bright) ?: fallback
+                    // A cover's second color is often a dark one.
+                    if (distance(pair) < ONE_TONE) {
+                        val dark = listOfNotNull(palette.darkVibrantSwatch, palette.darkMutedSwatch)
+                        pair = mostDistinct(bright + dark) ?: fallback
                     }
                     if (pair.first.blue - pair.first.red < pair.second.blue - pair.second.red) {
                         pair.second to pair.first

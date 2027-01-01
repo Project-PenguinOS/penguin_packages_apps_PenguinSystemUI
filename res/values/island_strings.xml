@@ -20,4 +20,21 @@
     <string name="lens_camera">Camera</string>
     <string name="lens_mic">Mic</string>
     <string name="lens_alert_now">now</string>
+    <string name="camera_ring_action_battery">Battery</string>
+    <string name="camera_ring_action_wifi">Wi\u2011Fi</string>
+    <string name="camera_ring_camera_in_use">Camera in use</string>
+    <string name="camera_ring_charging">Charging</string>
+    <string name="camera_ring_full_in">Full in <xliff:g id="minutes" example="24">%1$d</xliff:g> min</string>
+    <string name="camera_ring_wifi_off">Wi\u2011Fi not connected</string>
+    <string name="camera_ring_wifi_on">Wi\u2011Fi connected</string>
+    <string name="camera_ring_label">Status ring</string>
+    <string name="camera_ring_open_card">open card</string>
+    <string name="camera_ring_open_bar">Open status bar</string>
+    <string name="camera_ring_close_bar">Tuck in status bar</string>
+    <string name="camera_ring_state_battery">Battery <xliff:g id="level" example="78">%1$d</xliff:g> percent</string>
+    <string name="camera_ring_state_charging">Charging, battery <xliff:g id="level" example="78">%1$d</xliff:g> percent</string>
+    <string name="camera_ring_state_signal">Signal <xliff:g id="level" example="3">%1$d</xliff:g> of <xliff:g id="full" example="4">%2$d</xliff:g></string>
+    <string name="camera_ring_state_notification">New notification</string>
+    <string name="camera_ring_state_open">Status bar open</string>
+    <item type="id" name="camera_ring_toggle_bar" />
 </resources>

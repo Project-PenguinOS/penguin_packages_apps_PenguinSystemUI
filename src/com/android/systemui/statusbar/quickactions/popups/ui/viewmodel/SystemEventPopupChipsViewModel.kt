@@ -20,9 +20,12 @@ import com.android.systemui.lifecycle.ExclusiveActivatable
 import com.android.systemui.lifecycle.Hydrator
 import com.android.systemui.settings.UserTracker
 import com.android.systemui.statusbar.NotificationLockscreenUserManager
+import com.android.systemui.statusbar.notification.icon.domain.interactor.StatusBarIconChoices
+import com.android.systemui.statusbar.quickactions.ring.CameraRingSettings.isOn
 import com.android.systemui.statusbar.quickactions.popups.shared.DynamicIslandFeatureSettings
 import com.android.systemui.statusbar.quickactions.popups.shared.SystemEventFeature
 import com.android.systemui.statusbar.quickactions.popups.shared.SystemEventFeature.*
+import com.android.systemui.statusbar.quickactions.ring.CameraRingSettings
 import com.android.systemui.statusbar.quickactions.popups.ui.model.PopupChipModel
 import com.android.systemui.statusbar.quickactions.popups.ui.model.ChargingDetailModel
 import dagger.assisted.AssistedFactory
@@ -97,9 +100,14 @@ class SystemEventPopupChipsViewModel @AssistedInject constructor(
         traceName = "systemEventChips",
         initialValue = emptyList(),
         source = users.flatMapLatest {
-            DynamicIslandFeatureSettings.observeDynamicIslandFeatureEnabled(
-                context, Settings.System.STATUS_BAR_SHOW_DYNAMIC_ISLAND, defaultValue = false,
-            )
+            combine(
+                DynamicIslandFeatureSettings.observeDynamicIslandFeatureEnabled(
+                    context, Settings.System.STATUS_BAR_SHOW_DYNAMIC_ISLAND, defaultValue = false,
+                ),
+                DynamicIslandFeatureSettings.observeDynamicIslandFeatureEnabled(
+                    context, CameraRingSettings.ENABLED, defaultValue = false,
+                ),
+            ) { island, ring -> island || ring }
                 .distinctUntilChanged()
                 .flatMapLatest { enabled ->
                     if (enabled) events()
@@ -173,7 +181,10 @@ class SystemEventPopupChipsViewModel @AssistedInject constructor(
 
         notifications.onNotificationPosted = { event ->
             val previous = notifications.notificationEvents.value.firstOrNull { it.id == event.id }
-            if (NOTIFICATIONS in enabledFeatures.value &&
+            val quickPeek = NOTIFICATIONS in enabledFeatures.value &&
+                CameraRingSettings.isEnabled(context) && context.isOn(CameraRingSettings.PEEK, false) &&
+                event.sbn.packageName in StatusBarIconChoices.read(context).important
+            if (NOTIFICATIONS in enabledFeatures.value && !quickPeek &&
                 (previous != null || !com.android.systemui.islandevents.domain.NotificationAlertPolicy.shouldSuppress(
                     event, enabled = NOTIFICATIONS in enabledFeatures.value, zenMode = zenModeController.zen,
                     ringerMode = audioManager.ringerMode))) {

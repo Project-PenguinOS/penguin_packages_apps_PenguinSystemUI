@@ -117,6 +117,8 @@ fun StatusBarPopup(
     stackedChips: List<PopupChipModel.Shown>? = null,
     /** The island's centre: cards sit under it, even when opened from the round bubble. */
     islandCenterX: Float? = null,
+    /** Puts the card somewhere else than under the island. */
+    placement: PopupPositionProvider? = null,
 ) {
     val stacked = stackedChips != null
     val density = Density(LocalContext.current)
@@ -137,7 +139,7 @@ fun StatusBarPopup(
     // so the card still starts at the capsule's top and lands on it as it closes.
     val windowTopOverflowPx =
         popupTopPx?.let { top ->
-            if (!coverCutout) 0
+            if (!coverCutout || placement != null) 0
             else (top - edgePaddingPx + topOffsetPx).coerceAtLeast(-edgePaddingPx).coerceAtMost(0)
         } ?: 0
     // The capsule is drawn over the camera with a translation, away from where it is laid out.
@@ -183,7 +185,7 @@ fun StatusBarPopup(
             }
         }
     Popup(
-        popupPositionProvider = positionProvider,
+        popupPositionProvider = placement ?: positionProvider,
         properties =
             PopupProperties(
                 focusable = true,
@@ -449,7 +451,10 @@ fun StatusBarPopup(
                     Modifier.padding(
                             start = cardLayout.sideMargin,
                             end = cardLayout.sideMargin,
-                            top = PopupEdgePadding + with(density) { windowTopOverflowPx.toDp() },
+                            // Whole pixels can round to more than the padding they came from.
+                            top =
+                                (PopupEdgePadding + with(density) { windowTopOverflowPx.toDp() })
+                                    .coerceAtLeast(0.dp),
                             bottom = PopupEdgePadding,
                         )
                         .wrapContentSize()

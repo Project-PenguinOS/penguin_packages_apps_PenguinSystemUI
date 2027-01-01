@@ -40,12 +40,17 @@ import com.android.systemui.dagger.qualifiers.Main
 import com.android.systemui.penguin.StatusBarIsland
 import com.android.systemui.res.R
 import com.android.systemui.statusbar.phone.KeyguardStatusBarView
+import com.android.systemui.statusbar.phone.PhoneStatusBarView
 import com.android.systemui.statusbar.phone.StatusIconContainer
 import com.android.systemui.statusbar.quickactions.popups.shared.DynamicIslandFeatureSettings
 import com.android.systemui.statusbar.quickactions.popups.ui.compose.StatusBarDynamicIslandContainer
 import com.android.systemui.statusbar.quickactions.popups.ui.compose.dynamicIslandAvoidsAppHandles
 import com.android.systemui.statusbar.quickactions.popups.ui.viewmodel.DynamicIslandChipsViewModelStore
 import com.android.systemui.statusbar.quickactions.popups.ui.viewmodel.IslandFlights
+import com.android.systemui.statusbar.quickactions.ring.CameraRing
+import com.android.systemui.statusbar.quickactions.ring.CameraRingController
+import com.android.systemui.statusbar.quickactions.ring.CameraRingSettings
+import com.android.systemui.statusbar.quickactions.ring.CameraRingSource
 import com.android.wm.shell.windowdecor.viewholder.AppHandlePositionCallback
 import com.android.wm.shell.windowdecor.viewholder.AppHandles
 import java.util.Optional
@@ -61,6 +66,7 @@ constructor(
     private val appHandles: Optional<AppHandles>,
     @Main private val mainExecutor: Executor,
     private val flights: IslandFlights,
+    private val ringSource: CameraRingSource,
 ) : StatusBarIsland {
 
     override fun attachKeyguard(statusBar: View) {
@@ -77,7 +83,8 @@ constructor(
         val lunarisFader = LunarisBarIconFader(statusBar as ViewGroup)
         val lunarisBar = mutableStateOf(isLunarisBarEngine(context))
         fun applyEngine() {
-            val island = isDynamicIslandSettingEnabled(context)
+            val island =
+                isDynamicIslandSettingEnabled(context) && !CameraRingSettings.isEnabled(context)
             lunarisBar.value = isLunarisBarEngine(context)
             overlap.enabled = island && !lunarisBar.value
             if (takesFlights) flights.enabled = overlap.enabled
@@ -117,6 +124,19 @@ constructor(
             overlap.collapse(bounds)
         }
 
+        val ring =
+            CameraRingController(statusBar as PhoneStatusBarView) {
+                applyEngine()
+                reportBounds(Rect())
+            }
+        statusBar.addOnAttachStateChangeListener(
+            object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) {}
+
+                override fun onViewDetachedFromWindow(v: View) = ring.destroy()
+            }
+        )
+
         // The clock is tinted for what is behind the status bar, so the lens follows it.
         val onLight = mutableStateOf(false)
         val clock = statusBar.findViewById<View>(R.id.clock) as? TextView
@@ -154,7 +174,15 @@ constructor(
                                 awaitDispose { handles.removeListener(listener) }
                             }
                         val island = @Composable {
-                            if (lunarisBar.value) {
+                            if (ring.enabled) {
+                                CameraRing(
+                                    ring,
+                                    ringSource,
+                                    chips = islandViewModel.shownPopupChips,
+                                    unlocked = islandViewModel.isUnlocked,
+                                    shadeVisible = islandViewModel.isShadeVisible,
+                                )
+                            } else if (lunarisBar.value) {
                                 val lunaris =
                                     remember(context.displayId) {
                                         lunarisBarStore.forDisplay(context.displayId)

@@ -49,6 +49,7 @@ import com.android.systemui.res.R
 import com.penguin.systemui.R as PenguinR
 import com.android.systemui.statusbar.quickactions.dynamicisland.media.shared.model.MediaControlChipModel
 import com.android.systemui.statusbar.quickactions.popups.shared.DynamicIslandFeatureSettings.MEDIA_CONTROLS
+import com.android.systemui.statusbar.quickactions.ring.CameraRingSettings
 import com.android.systemui.statusbar.quickactions.popups.shared.DynamicIslandFeatureSettings.REDESIGNED_MEDIA
 import com.android.systemui.statusbar.quickactions.popups.shared.DynamicIslandFeatureSettings.SHOW_LYRICS
 import com.android.systemui.statusbar.quickactions.popups.shared.DynamicIslandFeatureSettings.observeDynamicIslandFeatureEnabled
@@ -208,6 +209,12 @@ constructor(
             dynamicIslandObserver,
             UserHandle.USER_ALL
         )
+        context.contentResolver.registerContentObserver(
+            Settings.System.getUriFor(CameraRingSettings.ENABLED),
+            false,
+            dynamicIslandObserver,
+            UserHandle.USER_ALL
+        )
         updateDynamicIslandState()
         isEnabled.value = true
         setupLyricsWorker()
@@ -220,7 +227,7 @@ constructor(
                 Settings.System.STATUS_BAR_SHOW_DYNAMIC_ISLAND,
                 1,
                 UserHandle.USER_CURRENT
-            ) != 0
+            ) != 0 || CameraRingSettings.isEnabled(context)
     }
 
     private fun setupLyricsWorker() {

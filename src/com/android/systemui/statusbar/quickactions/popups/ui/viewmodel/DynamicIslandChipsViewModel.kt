@@ -38,6 +38,7 @@ import com.android.systemui.settings.UserTracker
 import com.android.systemui.statusbar.quickactions.lens.LensPrivacy
 import com.android.systemui.statusbar.quickactions.lens.LensPrivacySource
 import com.android.systemui.statusbar.quickactions.lens.LensSettings
+import com.android.systemui.statusbar.quickactions.ring.CameraRingSettings
 import com.android.systemui.statusbar.quickactions.liveactivity.shared.model.LiveActivityTime
 import com.android.systemui.shade.domain.interactor.ShadeInteractor
 import com.android.systemui.statusbar.quickactions.alarm.ui.viewmodel.AlarmPopupChipViewModel
@@ -135,13 +136,18 @@ constructor(
         mutableStateOf(
             keyguardTransitionInteractor.currentKeyguardState.value == KeyguardState.LOCKSCREEN
         )
-    private var isShadeVisible by
+    internal var isShadeVisible by
         mutableStateOf(
             (shadeInteractor.isAnyExpanded.value && !isOnLockscreen) ||
                 shadeInteractor.anyExpansion.value > 0f ||
                 shadeInteractor.isUserInteracting.value
         )
+        private set
     private var isReadyForAutoPopup by mutableStateOf(false)
+
+    /** Past the lock screen, and not on something shown over it. */
+    internal val isUnlocked: Boolean
+        get() = isReadyForAutoPopup
 
     /** The island opens an incoming call's card now, so its heads-up would show it twice. */
     internal val canShowCalls: Boolean
@@ -427,7 +433,8 @@ constructor(
                 dynamicIslandObserver,
                 UserHandle.USER_ALL,
             )
-            for (key in listOf(LensSettings.STYLE, LensSettings.ENGINE)) {
+            for (key in
+                listOf(LensSettings.STYLE, LensSettings.ENGINE, CameraRingSettings.ENABLED)) {
                 context.contentResolver.registerContentObserver(
                     Settings.System.getUriFor(key),
                     false,
@@ -582,7 +589,7 @@ constructor(
             Settings.System.STATUS_BAR_SHOW_DYNAMIC_ISLAND,
             1,
             UserHandle.USER_CURRENT,
-        ) != 0
+        ) != 0 || CameraRingSettings.isEnabled(context)
     }
 
     @AssistedFactory
