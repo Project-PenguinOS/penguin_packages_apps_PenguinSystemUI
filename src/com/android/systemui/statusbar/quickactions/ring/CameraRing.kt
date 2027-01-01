@@ -819,6 +819,7 @@ private fun Ring(
     RingWindow(
         x = (anchor.x - half).roundToInt(),
         y = (anchor.y - half).roundToInt(),
+        size = IntSize((half * 2).roundToInt(), (half * 2).roundToInt()),
         touchable = false,
     ) {
         Box(
@@ -1358,7 +1359,7 @@ private fun SideColumn(
         } else {
             endPadding
         }
-    RingWindow(left, 0, touchable = false) {
+    RingWindow(left, 0, IntSize(width.roundToInt(), screen.height), touchable = false) {
         Box(
             Modifier.size(widthDp, with(density) { screen.height.toDp() })
                 .graphicsLayer { alpha = presence() }
@@ -1428,7 +1429,8 @@ private fun SideColumn(
             if (isOpen) PenguinR.string.camera_ring_close_bar
             else PenguinR.string.camera_ring_open_bar
         )
-    RingWindow(left, touchTop.roundToInt(), touchable = true) {
+    val touchSize = IntSize(width.roundToInt(), (touchBottom - touchTop).roundToInt())
+    RingWindow(left, touchTop.roundToInt(), touchSize, touchable = true) {
         Box(
             Modifier.size(widthDp, with(density) { (touchBottom - touchTop).toDp() })
                 .semantics {
@@ -1570,7 +1572,7 @@ private fun RingCard(
         }
     if (anchor.onSide) {
         // A status bar that gives the top to apps stays hidden in full screen, with its popups.
-        RingWindow(0, 0, touchable = false) {
+        RingWindow(0, 0, IntSize(1, 1), touchable = false) {
             Box(Modifier.size(1.dp))
             popup()
         }
@@ -1713,10 +1715,17 @@ private fun HomePillHold(onHold: () -> Unit) {
 
 /**
  * A window at a fixed spot on the screen. One that belongs to the status bar would slide out of the
- * camera along with it.
+ * camera along with it. The size is fixed too: a window that wraps its content is first measured at
+ * the width of a dialog, which squeezes the ring at low densities.
  */
 @Composable
-private fun RingWindow(x: Int, y: Int, touchable: Boolean, content: @Composable () -> Unit) {
+private fun RingWindow(
+    x: Int,
+    y: Int,
+    size: IntSize,
+    touchable: Boolean,
+    content: @Composable () -> Unit,
+) {
     val context = LocalContext.current
     val bar = LocalView.current
     val composition = rememberCompositionContext()
@@ -1732,9 +1741,9 @@ private fun RingWindow(x: Int, y: Int, touchable: Boolean, content: @Composable 
                 setContent { shown() }
             }
         }
-    DisposableEffect(window, x, y, touchable) {
+    DisposableEffect(window, x, y, size, touchable) {
         val wm = window.context.getSystemService(WindowManager::class.java)!!
-        val params = ringWindowParams(x, y, touchable)
+        val params = ringWindowParams(x, y, size, touchable)
         if (window.isAttachedToWindow) wm.updateViewLayout(window, params)
         else wm.addView(window, params)
         onDispose {}
@@ -1748,10 +1757,10 @@ private fun RingWindow(x: Int, y: Int, touchable: Boolean, content: @Composable 
 }
 
 /** Trusted, so that apps under the ring keep their touches. */
-private fun ringWindowParams(x: Int, y: Int, touchable: Boolean) =
+private fun ringWindowParams(x: Int, y: Int, size: IntSize, touchable: Boolean) =
     WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
+            size.width,
+            size.height,
             x,
             y,
             // Above the bar, and below the shade and its heads-up notifications.
