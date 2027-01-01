@@ -7,6 +7,7 @@ package com.android.systemui.statusbar.quickactions.ring
 
 import android.animation.ValueAnimator
 import android.database.ContentObserver
+import android.graphics.PorterDuff
 import android.graphics.Rect
 import android.graphics.RectF
 import android.hardware.input.InputManager
@@ -285,6 +286,7 @@ internal class CameraRingController(
         animator?.cancel()
         pieces.reset()
         window?.setTopGivenToApps(StatusBarWindowView.NO_ROTATION, false)
+        setBarBackgroundShown(true)
     }
 
     private val window
@@ -310,6 +312,15 @@ internal class CameraRingController(
             if (topFree && !anchor.virtual) sideways else StatusBarWindowView.NO_ROTATION,
             topIsShared,
         )
+        // Hiding the bar would show its background for a moment, as a strip over the app.
+        setBarBackgroundShown(!(topFree && unlocked && anchor.onSide))
+    }
+
+    private fun setBarBackgroundShown(shown: Boolean) {
+        window
+            ?.findViewById<View>(R.id.status_bar_container)
+            ?.background
+            ?.setTintMode(if (shown) PorterDuff.Mode.DST else PorterDuff.Mode.CLEAR)
     }
 
     /** The bar stays tucked in behind the shade, but only a [visible] ring takes touches. */

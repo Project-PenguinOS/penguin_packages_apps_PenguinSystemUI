@@ -1559,12 +1559,24 @@ private fun RingCard(
                 thumbGap = if (atThumb) with(density) { ThumbGap.toPx() } else null,
             )
         }
-    StatusBarPopup(
-        viewModel = shown,
-        isVisible = card != null,
-        chipBoundsInScreen = controller.pillBounds().toComposeRect(),
-        placement = placement,
-    )
+    val popup =
+        @Composable {
+            StatusBarPopup(
+                viewModel = shown,
+                isVisible = card != null,
+                chipBoundsInScreen = controller.pillBounds().toComposeRect(),
+                placement = placement,
+            )
+        }
+    if (anchor.onSide) {
+        // A status bar that gives the top to apps stays hidden in full screen, with its popups.
+        RingWindow(0, 0, touchable = false) {
+            Box(Modifier.size(1.dp))
+            popup()
+        }
+    } else {
+        popup()
+    }
 }
 
 /** Beside or over the ring, or above the pill with a [thumbGap], and always inside the screen. */
